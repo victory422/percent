@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>차이값 기반 퍼센트 계산기 (미라·정예병 컬럼)</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+    }
+    body {
+      margin: 0;
+      padding: 32px 16px;
+      background: #f4f6f9;
+      color: #1f2937;
+      display: flex;
+      justify-content: center;
+    }
+    .card {
+      width: 100%;
+      max-width: 680px;
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 24px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 20px;
+    }
+    p.desc {
+      margin: 0 0 20px;
+      font-size: 14px;
+      color: #6b7280;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+    input[type="number"] {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #d1d5db;
+      border-radius: 8px;
+      font-size: 15px;
+    }
+    input[type="number"]:focus {
+      outline: none;
+      border-color: #2563eb;
+    }
+    button {
+      width: 100%;
+      padding: 11px;
+      border: none;
+      border-radius: 8px;
+      background: #2563eb;
+      color: #ffffff;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #1d4ed8;
+    }
+    .result-box {
+      margin-top: 20px;
+      padding: 16px;
+      border-radius: 10px;
+      background: #f9fafb;
+      border: 1px solid #e5e7eb;
+    }
+    .result-main {
+      font-size: 28px;
+      font-weight: 700;
+      color: #2563eb;
+      margin-bottom: 8px;
+    }
+    .meta {
+      font-size: 13px;
+      color: #4b5563;
+      line-height: 1.6;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 20px;
+      font-size: 13px;
+    }
+    th, td {
+      border-bottom: 1px solid #e5e7eb;
+      padding: 8px 6px;
+      text-align: center;
+    }
+    th {
+      background: #f3f4f6;
+      font-weight: 600;
+    }
+    tbody tr {
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    tbody tr:hover {
+      background: #eff6ff;
+    }
+    tbody tr.current-row {
+      background: #dbeafe;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>차이값(B - A) 기반 퍼센트 계산기</h1>
+    <p class="desc">입력한 비교값 기준으로 250 단위 위·아래 각 5개 행을 표시합니다. (행 클릭 시 해당 값으로 이동)</p>
+
+    <div class="grid">
+      <div>
+        <label for="baseValue">기준값 (A)</label>
+        <input type="number" id="baseValue" value="5000" step="any" />
+      </div>
+      <div>
+        <label for="targetValue">비교값 (B)</label>
+        <input type="number" id="targetValue" value="6500" step="any" />
+      </div>
+    </div>
+
+    <button type="button" id="calcBtn">계산하기</button>
+
+    <div class="result-box" id="resultBox">
+      <div class="result-main" id="percentOutput">-</div>
+      <div class="meta" id="metaOutput">값을 입력해 주세요.</div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>기준값 (A)</th>
+          <th>비교값 (B)</th>
+          <th>계산 결과</th>
+          <th>미라</th>
+          <th>정예병</th>
+        </tr>
+      </thead>
+      <tbody id="rangeTableBody"></tbody>
+    </table>
+  </div>
+
+  <script>
+    const DIFF_BREAKPOINTS = [
+      { diff: 0,    p: 0.0 },
+      { diff: 250,  p: 20.0 },
+      { diff: 500,  p: 50.0 },
+      { diff: 750,  p: 80.0 },
+      { diff: 1000, p: 90.0 },
+      { diff: 1250, p: 93.0 },
+      { diff: 1500, p: 95.0 },
+      { diff: 1750, p: 97.0 },
+      { diff: 2000, p: 98.0 },
+      { diff: 2500, p: 99.2 },
+      { diff: 2750, p: 99.4 },
+      { diff: 3000, p: 99.8 },
+      { diff: 3750, p: 99.9 }
+    ];
+
+    function calculateByDifference(base, target, options = {}) {
+      if (typeof base !== "number" || typeof target !== "number" || Number.isNaN(base) || Number.isNaN(target)) {
+        throw new Error("유효한 숫자를 입력해야 합니다.");
+      }
+
+      const {
+        points = DIFF_BREAKPOINTS,
+        decimals = 1
+      } = options;
+
+      if (base === target) {
+        return {
+          diff: 0,
+          rawPercent: 0,
+          percent: 0,
+          segment: "동일 값 조건 (A === B -> 0%)"
+        };
+      }
+
+      const diff = target - base;
+      const first = points[0];
+      const last = points[points.length - 1];
+
+      let rawPercent;
+      let segment;
+
+      if (diff <= first.diff) {
+        rawPercent = first.p;
+        segment = `하한 고정 (Δ <= ${first.diff})`;
+      } else if (diff >= last.diff) {
+        rawPercent = last.p;
+        segment = `상한 고정 (Δ >= ${last.diff})`;
+      } else {
+        for (let i = 0; i < points.length - 1; i++) {
+          const curr = points[i];
+          const next = points[i + 1];
+          if (diff >= curr.diff && diff <= next.diff) {
+            const slope = (next.p - curr.p) / (next.diff - curr.diff);
+            rawPercent = curr.p + (diff - curr.diff) * slope;
+            segment = `구간 (Δ ${curr.diff} ~ ${next.diff}, 기울기 ${Number(slope.toFixed(4))})`;
+            break;
+          }
+        }
+      }
+
+      const factor = Math.pow(10, decimals);
+      const percent = Math.round(rawPercent * factor) / factor;
+
+      return {
+        diff,
+        rawPercent: Number(rawPercent.toFixed(4)),
+        percent,
+        segment
+      };
+    }
+
+    // 비교값 기준 250 단위당 +1 증가 (미라: 6500->22, 6750->23 / 정예병: 7000->22, 7250->23)
+    function getMiraValue(target) {
+      const val = 22 + (target - 6500) / 250;
+      return Number(val.toFixed(2));
+    }
+
+    function getEliteValue(target) {
+      const val = 22 + (target - 7000) / 250;
+      return Number(val.toFixed(2));
+    }
+
+    const baseInput = document.getElementById("baseValue");
+    const targetInput = document.getElementById("targetValue");
+    const calcBtn = document.getElementById("calcBtn");
+    const percentOutput = document.getElementById("percentOutput");
+    const metaOutput = document.getElementById("metaOutput");
+    const rangeTableBody = document.getElementById("rangeTableBody");
+
+    function renderNeighborRows(base, target) {
+      const step = 250;
+      const offsets = [];
+      for (let k = 5; k >= -5; k--) {
+        offsets.push(k * step);
+      }
+
+      rangeTableBody.innerHTML = offsets.map((offset) => {
+        const rowTarget = target + offset;
+        const res = calculateByDifference(base, rowTarget);
+        const mira = getMiraValue(rowTarget);
+        const elite = getEliteValue(rowTarget);
+        const isCurrent = offset === 0;
+
+        return `
+          <tr class="${isCurrent ? "current-row" : ""}" data-target="${rowTarget}">
+            <td>${base.toLocaleString()}</td>
+            <td>${rowTarget.toLocaleString()}</td>
+            <td><strong>${res.percent}%</strong></td>
+            <td>${mira}</td>
+            <td>${elite}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function updateCalculation() {
+      const base = parseFloat(baseInput.value);
+      const target = parseFloat(targetInput.value);
+
+      try {
+        const res = calculateByDifference(base, target);
+        percentOutput.textContent = `${res.percent}%`;
+        metaOutput.innerHTML =
+          `차이(Δ = B - A): <strong>${res.diff > 0 ? "+" : ""}${res.diff.toLocaleString()}</strong> (${target.toLocaleString()} - ${base.toLocaleString()})<br>` +
+          `적용 구간: ${res.segment}`;
+        renderNeighborRows(base, target);
+      } catch (err) {
+        percentOutput.textContent = "오류";
+        metaOutput.textContent = err.message;
+        rangeTableBody.innerHTML = "";
+      }
+    }
+
+    rangeTableBody.addEventListener("click", (e) => {
+      const row = e.target.closest("tr");
+      if (!row) return;
+      targetInput.value = row.dataset.target;
+      updateCalculation();
+    });
+
+    calcBtn.addEventListener("click", updateCalculation);
+    baseInput.addEventListener("input", updateCalculation);
+    targetInput.addEventListener("input", updateCalculation);
+
+    updateCalculation();
+  </script>
+</body>
+</html>
